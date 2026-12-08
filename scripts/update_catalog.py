@@ -277,7 +277,7 @@ def replace_block(text: str, start: str, end: str, new_block: str) -> str:
     pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), flags=re.DOTALL)
     replacement = f"{start}\n{new_block}\n{end}"
     if pattern.search(text):
-        return pattern.sub(replacement, text, count=1)
+        return pattern.sub(lambda _: replacement, text, count=1)
     return text.rstrip() + "\n\n" + replacement + "\n"
 
 
