@@ -2,61 +2,69 @@ name: Update Product Hunt catalog
 
 on:
   workflow_dispatch:
+    inputs:
+      date:
+        description: "Report date (YYYY-MM-DD, optional)"
+        required: false
+        type: string
+
   schedule:
-    # GitHub cron runs in UTC.
-    # Default timezone used by the script: America/Los_Angeles
-    #
-    # Runs:
-    # - Start of PH day (00:05 LA)
-    # - Midday (12:00 LA)
-    # - 10 minutes before end of day (23:50 LA)
-    #
-    # Two entries each to cover DST shifts.
-    # 00:05 LA -> 08:05 UTC (winter), 07:05 UTC (summer)
-    - cron: "5 7 * * *"
-    - cron: "5 8 * * *"
-    # 12:00 LA -> 20:00 UTC (winter), 19:00 UTC (summer)
-    - cron: "0 19 * * *"
-    - cron: "0 20 * * *"
-    # 23:50 LA -> 07:50 UTC (winter), 06:50 UTC (summer)
-    - cron: "50 6 * * *"
-    - cron: "50 7 * * *"
+    - cron: "5 0 * * *"
+      timezone: "America/Los_Angeles"
+    - cron: "15 12 * * *"
+      timezone: "America/Los_Angeles"
+    - cron: "50 23 * * *"
+      timezone: "America/Los_Angeles"
 
 permissions:
   contents: write
 
+concurrency:
+  group: producthunt-catalog
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          ref: main
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Update daily report + README
+      - name: Update daily report and README
         env:
           PRODUCTHUNT_TOKEN: ${{ secrets.PRODUCTHUNT_TOKEN }}
           PH_TZ: "America/Los_Angeles"
+          DATE: ${{ inputs.date }}
+          PYTHONUNBUFFERED: "1"
         run: |
+          if [ -z "$PRODUCTHUNT_TOKEN" ]; then
+            echo "::error::PRODUCTHUNT_TOKEN is missing"
+            exit 1
+          fi
+
           python3 scripts/update_catalog.py
 
-      - name: Commit & push (if changed)
+      - name: Commit and push
         shell: bash
         run: |
-          if git diff --quiet; then
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
             echo "No changes."
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          git add README.md
-          git add */*/*.md
-
           git commit -m "chore: update Product Hunt daily stats"
-          git push
+          git push origin main
